@@ -102,6 +102,30 @@ async function stageAllAgentStatic(opts: { hostWorkspace?: string }): Promise<Ag
 }
 
 /**
+ * Remove a snapshot by name so a rebuild can reuse that name.
+ *
+ * Daytona snapshot names are unique per organization and `snapshot.create()`
+ * has no upsert, so rebuilding under an existing name throws
+ * DaytonaConflictError. A missing snapshot is the desired end state, so a
+ * failed lookup is a no-op rather than an error.
+ */
+async function deleteSnapshotIfPresent(
+  name: string,
+  log: (line: string) => void,
+): Promise<void> {
+  const client = getClient();
+  let existing: Awaited<ReturnType<typeof client.snapshot.get>> | null = null;
+  try {
+    existing = await client.snapshot.get(name);
+  } catch {
+    return; // nothing to replace
+  }
+  if (!existing?.name) return;
+  log(`removing existing snapshot '${existing.name}' before rebuild`);
+  await client.snapshot.delete(existing);
+}
+
+/**
  * Run `agentbox prepare --provider daytona`. Returns `{ snapshotName }` on
  * success so the CLI can pin it into the project config.
  */
@@ -118,6 +142,9 @@ export async function prepareDaytona(opts: PrepareOptions): Promise<PrepareResul
     opts.name ?? defaultSnapshotName(fingerprint?.contextSha256 ?? null);
 
   const prepared = readPreparedDaytonaState();
+  // Set when a same-named snapshot exists but cannot be used, so the create
+  // below knows it must replace rather than collide.
+  let existingUnusable: string | null = null;
   if (
     !opts.force &&
     fingerprint &&
@@ -129,7 +156,28 @@ export async function prepareDaytona(opts: PrepareOptions): Promise<PrepareResul
       const existing = await getClient().snapshot.get(
         prepared?.base?.imageRef ?? snapshotName,
       );
-      if (existing?.name) {
+      // `state` matters, not mere existence. Daytona deactivates snapshots that
+      // go unused, and an inactive one still resolves through `snapshot.get()`
+      // — so this used to report "up to date" while every `agentbox create`
+      // died with "Snapshot <name> is inactive". Reactivating costs seconds;
+      // rebuilding the same context costs a multi-GB image build and upload.
+      // Literal rather than the SnapshotState enum: that enum lives in
+      // @daytona/api-client, which is a transitive dep here, not a direct one.
+      if (existing?.name && String(existing.state ?? '').toLowerCase() !== 'active') {
+        log(
+          `daytona snapshot '${existing.name}' is ${existing.state ?? 'in an unknown state'}; reactivating`,
+        );
+        try {
+          await getClient().snapshot.activate(existing);
+          log(`daytona snapshot '${existing.name}' reactivated`);
+          return { snapshotName: existing.name };
+        } catch (err) {
+          log(
+            `could not reactivate '${existing.name}' (${err instanceof Error ? err.message : String(err)}); rebuilding`,
+          );
+          existingUnusable = existing.name;
+        }
+      } else if (existing?.name) {
         log(
           `daytona snapshot '${existing.name}' up to date ` +
             `(fingerprint ${fingerprint.contextSha256.slice(0, 12)}) — skipping rebuild ` +
@@ -215,6 +263,15 @@ export async function prepareDaytona(opts: PrepareOptions): Promise<PrepareResul
       .dockerfileCommands(['USER vscode']);
 
     const client = getClient();
+    // Daytona snapshot names are unique per organization and `create` has no
+    // upsert, so rebuilding under an existing name threw DaytonaConflictError
+    // ("Snapshot ... already exists for this organization"). `--force` was
+    // therefore unable to rebuild the very snapshot it was pointed at: without
+    // the flag prepare short-circuits, with it prepare collided. Delete the old
+    // one first so a forced rebuild actually replaces.
+    if (opts.force || existingUnusable === snapshotName) {
+      await deleteSnapshotIfPresent(snapshotName, log);
+    }
     log(`creating Daytona snapshot '${snapshotName}'…`);
     const snapshot = await client.snapshot.create(
       { name: snapshotName, image },
