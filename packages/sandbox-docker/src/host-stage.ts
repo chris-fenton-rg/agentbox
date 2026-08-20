@@ -719,6 +719,13 @@ const PI_RSYNC_EXCLUDES = [
   '--exclude=bin',
   '--exclude=cache',
   '--exclude=node_modules',
+  // Build output, not config. `-L` dereferences the symlinks under
+  // `~/.pi/agent/skills/` into `~/.agents`, where the Rust skills keep their
+  // `target/` trees — one of them alone staged 4.7 GB, and the whole stage
+  // reached 8 GB for what is a few MB of actual config. The `~/.agents` rsync
+  // excludes exactly these two for the same reason.
+  '--exclude=target',
+  '--exclude=.venv',
   '--exclude=*.bak',
   '--exclude=*.bak-*',
 ];
