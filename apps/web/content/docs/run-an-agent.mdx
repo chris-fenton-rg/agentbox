@@ -101,7 +101,7 @@ Setting `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` (Claude) or `OPENAI_API_
 
 pi has no interactive login command (`agentbox pi login` does not exist). Authenticate pi one of two ways:
 
-1. **API-key env vars** — set any of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GROQ_API_KEY`, `ZAI_API_KEY`, `ZAI_GLM_API_KEY`, `MOONSHOT_API_KEY`, or `KIMI_API_KEY` on the host and AgentBox forwards them into every box automatically.
+1. **API-key env vars** — set any of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GROQ_API_KEY`, `ZAI_API_KEY`, `ZAI_GLM_API_KEY`, `MOONSHOT_API_KEY`, `KIMI_API_KEY`, or `LUNAROUTE_API_KEY` on the host and AgentBox forwards them into every box automatically.
 
 2. **OAuth tokens in `~/.pi/agent/auth.json`** — AgentBox syncs your host's `~/.pi/agent/` directory into the box on every `pi` or `pi start` run. Sign in on your host with pi's own auth flow, then create or start a box and the token travels with it.
 

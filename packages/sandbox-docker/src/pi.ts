@@ -168,6 +168,9 @@ export interface PiMountResult {
 // (resolution order: --api-key flag > auth.json > env var > models.json). The
 // GLM keys are included so `pi --model zai-glm/glm-5.2` works in the box when
 // the host has the zai-glm extension + key (carried via the synced extensions/).
+// LUNAROUTE_API_KEY is the same story for `pi --model lunaroute/glm-5.2-vision`:
+// the lunaroute provider ships in the synced models.json but authenticates from
+// this env var alone, so without it the box silently has no usable default.
 export const PI_FORWARDED_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
@@ -179,6 +182,7 @@ export const PI_FORWARDED_ENV_KEYS = [
   'ZAI_GLM_API_KEY',
   'MOONSHOT_API_KEY',
   'KIMI_API_KEY',
+  'LUNAROUTE_API_KEY',
 ] as const;
 
 export function buildPiMounts(spec: PiConfigSpec, hostEnv: NodeJS.ProcessEnv): PiMountResult {
